@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Courier Tracking Scanner</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
+
   <style>
     body {
       font-family: Arial, sans-serif;
@@ -27,38 +28,64 @@
       border-radius: 8px;
       font-size: 16px;
       margin: 10px;
+      cursor: pointer;
+    }
+    input, select {
+      width: 90%;
+      padding: 12px;
+      margin: 10px 0;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 16px;
+      box-sizing: border-box;
     }
     #reader { width: 100%; }
-    #status { margin: 15px; }
+    #status {
+      margin: 15px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
     li { text-align: left; padding: 8px; }
   </style>
 </head>
+
 <body>
   <div class="container">
     <h2>Courier Tracking Scanner</h2>
     <p>Barcode को कैमरे के सामने रखें</p>
 
     <div id="reader"></div>
-<label for="platform">Select Platform:</label>
 
-<select id="platform" onchange="toggleOtherPlatform()">
-  <option value="">Select Platform</option>
-  <option value="AJIO">AJIO</option>
-  <option value="Myntra">Myntra</option>
-  <option value="Flipkart">Flipkart</option>
-  <option value="Amazon">Amazon</option>
-  <option value="Meesho">Meesho</option>
-  <option value="Snapdeal">Snapdeal</option>
-  <option value="LimeRoad">LimeRoad</option>
-  <option value="Others">Others</option>
-</select>
+    <label for="platform">Select Platform:</label>
+    <select id="platform" onchange="toggleOtherPlatform()">
+      <option value="">Select Platform</option>
+      <option value="AJIO">AJIO</option>
+      <option value="Myntra">Myntra</option>
+      <option value="Flipkart">Flipkart</option>
+      <option value="Amazon">Amazon</option>
+      <option value="Meesho">Meesho</option>
+      <option value="Snapdeal">Snapdeal</option>
+      <option value="LimeRoad">LimeRoad</option>
+      <option value="Others">Others</option>
+    </select>
 
-<input
-  type="text"
-  id="otherPlatform"
-  placeholder="Enter Platform Name"
-  style="display:none;"
->
+    <input
+      type="text"
+      id="otherPlatform"
+      placeholder="Enter Platform Name"
+      style="display:none;"
+    >
+
+    <hr>
+
+    <h3>Manual Tracking ID Entry</h3>
+    <input
+      type="text"
+      id="manualTrackingId"
+      placeholder="Tracking ID type karein"
+    >
+    <button onclick="saveManualTrackingId()">Save Tracking ID</button>
+
     <p id="status">Scanner शुरू करने के लिए बटन दबाएं</p>
 
     <button onclick="startScanner()">Start Scanner</button>
@@ -70,32 +97,98 @@
 
   <script>
     let scanner;
-    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbybkoQKmdklnwK6vEJA1WuMUvJAm7Sfq-YXHYc_2jqtlPnaLeUWvz9VNztcVRe7djuKHA/exec";
+    let saving = false;
     let lastCode = "";
     let lastTime = 0;
-function toggleOtherPlatform() {
-  const platform = document.getElementById("platform").value;
-  const otherBox = document.getElementById("otherPlatform");
 
-  if (platform === "Others") {
-    otherBox.style.display = "block";
-  } else {
-    otherBox.style.display = "none";
-    otherBox.value = "";
-  }
-}
+    const GOOGLE_SCRIPT_URL =
+      "https://script.google.com/macros/s/AKfycbybkoQKmdklnwK6vEJA1WuMUvJAm7Sfq-YXHYc_2jqtlPnaLeUWvz9VNztcVRe7djuKHA/exec";
+
+    const statusBox = document.getElementById("status");
+
+    function toggleOtherPlatform() {
+      const platform = document.getElementById("platform").value;
+      const otherBox = document.getElementById("otherPlatform");
+
+      otherBox.style.display =
+        platform === "Others" ? "block" : "none";
+
+      if (platform !== "Others") otherBox.value = "";
+    }
+
+    function getSelectedPlatform() {
+      const selected = document.getElementById("platform").value;
+      const other = document.getElementById("otherPlatform").value.trim();
+
+      if (!selected || (selected === "Others" && !other)) {
+        alert("Please select a platform or enter platform name");
+        return null;
+      }
+
+      return selected === "Others" ? other : selected;
+    }
+
+    function submitTrackingId(trackingId) {
+      const id = String(trackingId || "").trim();
+
+      if (!id || saving) return;
+
+      const platform = getSelectedPlatform();
+      if (!platform) return;
+
+      saving = true;
+      statusBox.innerText = "Submitting: " + id;
+
+      fetch(GOOGLE_SCRIPT_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: {
+          "Content-Type": "text/plain;charset=utf-8"
+        },
+        body: JSON.stringify({
+          trackingId: id,
+          platform: platform
+        })
+      })
+      .then(function() {
+        statusBox.innerText =
+          "Request sent: " + id +
+          "\nServer duplicate check ke baad hi new ID save karega.";
+
+        const li = document.createElement("li");
+        li.textContent = id;
+        document.getElementById("results").prepend(li);
+
+        document.getElementById("manualTrackingId").value = "";
+      })
+      .catch(function(error) {
+        statusBox.innerText = "Network Error: " + error.message;
+      })
+      .finally(function() {
+        saving = false;
+      });
+    }
+
+    function saveManualTrackingId() {
+      const id = document.getElementById("manualTrackingId").value.trim();
+
+      if (!id) {
+        alert("Please enter Tracking ID");
+        return;
+      }
+
+      submitTrackingId(id);
+    }
+
     async function startScanner() {
-      const selectedPlatform = document.getElementById("platform").value;
-const otherPlatform = document.getElementById("otherPlatform").value.trim();
+      if (!getSelectedPlatform()) return;
 
-if (!selectedPlatform || (selectedPlatform === "Others" && !otherPlatform)) {
-  alert("Please select a platform or enter platform name");
-  return;
-}
       try {
         if (!scanner) {
           scanner = new Html5Qrcode("reader");
         }
+
+        if (scanner.isScanning) return;
 
         await scanner.start(
           { facingMode: "environment" },
@@ -103,49 +196,28 @@ if (!selectedPlatform || (selectedPlatform === "Others" && !otherPlatform)) {
           function(decodedText) {
             const now = Date.now();
 
-            if (decodedText === lastCode &&
-                now - lastTime < 3000) return;
+            if (decodedText === lastCode && now - lastTime < 3000) {
+              return;
+            }
 
             lastCode = decodedText;
             lastTime = now;
 
-            document.getElementById("status").innerText =
-              "Scanned: " + decodedText;
-
-            const li = document.createElement("li");
-            li.textContent = decodedText;
-            document.getElementById("results").prepend(li);
-          
-fetch(GOOGLE_SCRIPT_URL, {
-  method: "POST",
-  mode: "no-cors",
-  headers: {
-    "Content-Type": "text/plain;charset=utf-8"
-  },
-  body: JSON.stringify({
-    trackingId: decodedText,
-platform: document.getElementById("platform").value === "Others"
-  ? document.getElementById("otherPlatform").value.trim()
-  : document.getElementById("platform").value
-  })
-});
-
+            submitTrackingId(decodedText);
           }
         );
 
-        document.getElementById("status").innerText =
-          "Camera चालू है - Scan करें";
+        statusBox.innerText = "Camera चालू है - Scan करें";
+
       } catch(error) {
-        document.getElementById("status").innerText =
-          "Camera Error: " + error;
+        statusBox.innerText = "Camera Error: " + error;
       }
     }
 
     async function stopScanner() {
       if (scanner && scanner.isScanning) {
         await scanner.stop();
-        document.getElementById("status").innerText =
-          "Scanner बंद है";
+        statusBox.innerText = "Scanner बंद है";
       }
     }
   </script>
